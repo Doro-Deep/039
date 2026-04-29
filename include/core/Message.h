@@ -71,6 +71,7 @@ struct MessageHeader {
     int retryCount;                     ///< 重试次数
     int maxRetryCount;                  ///< 最大重试次数
     MessageStatus status;               ///< 消息当前状态
+    int partition;                      ///< 消息所属分区（发布时设置，默认-1表示未分配）
     std::string correlationId;          ///< 关联ID，用于请求-响应模式
     std::string replyTo;                ///< 回复主题，用于请求-响应模式
     std::string contentType;            ///< 消息内容类型（如：application/json）
@@ -87,6 +88,7 @@ struct MessageHeader {
      * - retryCount: 0
      * - maxRetryCount: 3
      * - status: PENDING
+     * - partition: -1（未分配）
      */
     MessageHeader() 
         : priority(MessagePriority::NORMAL)
@@ -96,6 +98,7 @@ struct MessageHeader {
         , retryCount(0)
         , maxRetryCount(3)
         , status(MessageStatus::PENDING)
+        , partition(-1)
     {}
 };
 
@@ -236,6 +239,12 @@ public:
      * @return 消息当前状态
      */
     MessageStatus getStatus() const { return m_header.status; }
+    
+    /**
+     * @brief 获取消息所属分区
+     * @return 分区号，-1表示未分配
+     */
+    int getPartition() const { return m_header.partition; }
     
     /**
      * @brief 获取关联ID

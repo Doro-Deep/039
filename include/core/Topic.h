@@ -195,6 +195,27 @@ public:
     size_t getPartitionMessageCount(int partition) const;
     
     /**
+     * @brief 获取分区的起始偏移量
+     * @param partition 分区号
+     * @return 起始偏移量，总是为0
+     */
+    int64_t getPartitionStartOffset(int partition) const;
+    
+    /**
+     * @brief 获取分区的末尾偏移量
+     * @param partition 分区号
+     * @return 末尾偏移量（下一个可用的位置）
+     */
+    int64_t getPartitionEndOffset(int partition) const;
+    
+    /**
+     * @brief 获取分区的当前读偏移量
+     * @param partition 分区号
+     * @return 当前读偏移量
+     */
+    int64_t getPartitionReadOffset(int partition) const;
+    
+    /**
      * @brief 检查主题是否为空
      * @return true 如果主题中没有消息；false 否则
      */

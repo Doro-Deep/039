@@ -32,6 +32,7 @@ set(CORE_SOURCES
 set(PERSISTENCE_SOURCES
     src/persistence/MessageStore.cpp
     src/persistence/WAL.cpp
+    src/persistence/OffsetStore.cpp
 )
 
 set(PUBSUB_SOURCES

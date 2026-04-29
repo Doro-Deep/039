@@ -8,6 +8,7 @@
  * - 队列管理
  * - 消息发布和消费
  * - 死信队列管理
+ * - 偏移量管理
  * 
  * @author High Performance MQ Team
  * @version 1.0
@@ -40,6 +41,20 @@ bool Broker::initialize(const BrokerConfig& config) {
     
     m_config = config;
     initializeDeadLetterQueue();
+    
+    // 初始化偏移量存储
+    if (m_config.enablePersistence) {
+        OffsetStoreConfig offsetConfig;
+        offsetConfig.storePath = m_config.dataDir + "/offsets";
+        offsetConfig.enablePersistence = true;
+        m_offsetStore = std::make_shared<FileOffsetStore>(offsetConfig);
+    } else {
+        m_offsetStore = std::make_shared<MemoryOffsetStore>();
+    }
+    
+    if (m_offsetStore) {
+        m_offsetStore->initialize();
+    }
     
     m_isInitialized.store(true);
     return true;
@@ -74,6 +89,11 @@ void Broker::stop() {
     }
     
     m_isRunning.store(false);
+    
+    // 刷新偏移量到持久化存储
+    if (m_offsetStore) {
+        m_offsetStore->flush();
+    }
     
     // 通知清理线程停止
     m_cleanupCond.notify_all();
@@ -438,6 +458,65 @@ uint64_t Broker::getTotalEnqueueCount() const {
 
 uint64_t Broker::getTotalDequeueCount() const {
     return m_totalDequeueCount.load();
+}
+
+// ==================== 偏移量管理 ====================
+
+int64_t Broker::getOffset(const std::string& groupId,
+                           const std::string& topic,
+                           int partition) {
+    if (!m_offsetStore) {
+        return -1;
+    }
+    return m_offsetStore->getOffset(groupId, topic, partition);
+}
+
+bool Broker::commitOffset(const std::string& groupId,
+                           const std::string& topic,
+                           int partition,
+                           int64_t offset) {
+    if (!m_offsetStore) {
+        return false;
+    }
+    return m_offsetStore->commitOffset(groupId, topic, partition, offset);
+}
+
+int64_t Broker::getPartitionStartOffset(const std::string& topic, int partition) {
+    TopicPtr topicPtr = getTopic(topic);
+    if (!topicPtr) {
+        return 0;
+    }
+    return topicPtr->getPartitionStartOffset(partition);
+}
+
+int64_t Broker::getPartitionEndOffset(const std::string& topic, int partition) {
+    TopicPtr topicPtr = getTopic(topic);
+    if (!topicPtr) {
+        return 0;
+    }
+    return topicPtr->getPartitionEndOffset(partition);
+}
+
+int64_t Broker::getPartitionReadOffset(const std::string& topic, int partition) {
+    TopicPtr topicPtr = getTopic(topic);
+    if (!topicPtr) {
+        return 0;
+    }
+    return topicPtr->getPartitionReadOffset(partition);
+}
+
+std::vector<OffsetEntry> Broker::getGroupOffsets(const std::string& groupId) {
+    if (!m_offsetStore) {
+        return {};
+    }
+    return m_offsetStore->getGroupOffsets(groupId);
+}
+
+bool Broker::flushOffsets() {
+    if (!m_offsetStore) {
+        return false;
+    }
+    return m_offsetStore->flush();
 }
 
 } // namespace mq

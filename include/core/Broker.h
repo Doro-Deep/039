@@ -23,6 +23,7 @@
 #include "Message.h"
 #include "Topic.h"
 #include "Queue.h"
+#include "persistence/OffsetStore.h"
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -328,6 +329,69 @@ public:
      */
     const BrokerConfig& getConfig() const { return m_config; }
     
+    // ==================== 偏移量管理 ====================
+    
+    /**
+     * @brief 获取消费者组的偏移量
+     * @param groupId 消费者组ID
+     * @param topic 主题名称
+     * @param partition 分区号
+     * @return 偏移量值，如果不存在则返回-1
+     */
+    int64_t getOffset(const std::string& groupId, 
+                       const std::string& topic, 
+                       int partition);
+    
+    /**
+     * @brief 提交消费者组的偏移量
+     * @param groupId 消费者组ID
+     * @param topic 主题名称
+     * @param partition 分区号
+     * @param offset 偏移量值
+     * @return true 如果提交成功；false 否则
+     */
+    bool commitOffset(const std::string& groupId,
+                       const std::string& topic,
+                       int partition,
+                       int64_t offset);
+    
+    /**
+     * @brief 获取主题分区的起始偏移量
+     * @param topic 主题名称
+     * @param partition 分区号
+     * @return 起始偏移量
+     */
+    int64_t getPartitionStartOffset(const std::string& topic, int partition);
+    
+    /**
+     * @brief 获取主题分区的末尾偏移量
+     * @param topic 主题名称
+     * @param partition 分区号
+     * @return 末尾偏移量
+     */
+    int64_t getPartitionEndOffset(const std::string& topic, int partition);
+    
+    /**
+     * @brief 获取主题分区的当前读偏移量
+     * @param topic 主题名称
+     * @param partition 分区号
+     * @return 当前读偏移量
+     */
+    int64_t getPartitionReadOffset(const std::string& topic, int partition);
+    
+    /**
+     * @brief 获取消费者组的所有偏移量
+     * @param groupId 消费者组ID
+     * @return 偏移量条目列表
+     */
+    std::vector<OffsetEntry> getGroupOffsets(const std::string& groupId);
+    
+    /**
+     * @brief 刷新偏移量到持久化存储
+     * @return true 如果刷新成功；false 否则
+     */
+    bool flushOffsets();
+    
     /**
      * @brief 禁用拷贝构造函数
      */
@@ -363,6 +427,7 @@ private:
     std::unordered_map<std::string, TopicPtr> m_topics;  ///< 主题映射
     std::unordered_map<std::string, QueuePtr> m_queues;  ///< 队列映射
     std::shared_ptr<DeadLetterQueue> m_deadLetterQueue;  ///< 死信队列
+    OffsetStorePtr m_offsetStore;                       ///< 偏移量存储
     
     mutable std::mutex m_topicsMutex;                   ///< 主题互斥锁
     mutable std::mutex m_queuesMutex;                   ///< 队列互斥锁

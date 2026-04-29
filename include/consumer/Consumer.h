@@ -201,6 +201,13 @@ public:
     bool initialize();
     
     /**
+     * @brief 初始化消费者（带Broker配置）
+     * @param brokerConfig Broker配置，用于初始化Broker（如果尚未初始化）
+     * @return true 如果初始化成功；false 否则
+     */
+    bool initialize(const BrokerConfig& brokerConfig);
+    
+    /**
      * @brief 关闭消费者
      */
     void close();

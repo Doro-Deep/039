@@ -34,9 +34,44 @@ bool Consumer::initialize() {
     // 获取Broker实例
     m_broker = &Broker::getInstance();
     
-    // 确保Broker已初始化
+    // 确保Broker已初始化（如果已初始化，则不做任何改变）
     if (!m_broker->isInitialized()) {
         BrokerConfig brokerConfig;
+        if (!m_broker->initialize(brokerConfig)) {
+            return false;
+        }
+    }
+    
+    // 启动Broker（如果尚未启动）
+    if (!m_broker->isRunning()) {
+        m_broker->start();
+    }
+    
+    // 初始化时从Broker加载已保存的偏移量
+    if (!m_config.groupId.empty()) {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        // 这里暂时不加载，因为不知道订阅的主题
+        // 偏移量会在第一次消费或commit时处理
+    }
+    
+    m_state.store(ConsumerState::RUNNING);
+    m_lastAutoCommitTime = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::system_clock::now().time_since_epoch()
+    ).count();
+    
+    return true;
+}
+
+bool Consumer::initialize(const BrokerConfig& brokerConfig) {
+    if (m_state.load() != ConsumerState::UNINITIALIZED) {
+        return true;
+    }
+    
+    // 获取Broker实例
+    m_broker = &Broker::getInstance();
+    
+    // 确保Broker已初始化，使用传入的配置
+    if (!m_broker->isInitialized()) {
         if (!m_broker->initialize(brokerConfig)) {
             return false;
         }
@@ -246,11 +281,16 @@ void Consumer::commitSync() {
     
     std::lock_guard<std::mutex> lock(m_mutex);
     
-    // 简化实现：将当前位置作为已提交位置
+    // 将当前位置作为已提交位置
     for (const auto& [topic, partitions] : m_position) {
         for (const auto& [partition, offset] : partitions) {
             m_committed[topic][partition] = offset;
             m_committedCount++;
+            
+            // 如果有消费者组ID，提交到Broker进行持久化
+            if (!m_config.groupId.empty() && m_broker) {
+                m_broker->commitOffset(m_config.groupId, topic, partition, offset);
+            }
         }
     }
 }
@@ -267,6 +307,11 @@ void Consumer::commitSync(const std::unordered_map<std::string,
         for (const auto& [partition, offset] : partitions) {
             m_committed[topic][partition] = offset;
             m_committedCount++;
+            
+            // 如果有消费者组ID，提交到Broker进行持久化
+            if (!m_config.groupId.empty() && m_broker) {
+                m_broker->commitOffset(m_config.groupId, topic, partition, offset);
+            }
         }
     }
 }
@@ -294,8 +339,15 @@ void Consumer::seekToBeginning(const std::string& topic, int partition) {
 }
 
 void Consumer::seekToEnd(const std::string& topic, int partition) {
-    // 简化实现：设置为一个很大的值
-    seek(topic, partition, INT64_MAX);
+    if (!m_broker) {
+        // 如果没有Broker，使用默认值0
+        seek(topic, partition, 0);
+        return;
+    }
+    
+    // 从Broker获取真实的末尾偏移量
+    int64_t endOffset = m_broker->getPartitionEndOffset(topic, partition);
+    seek(topic, partition, endOffset);
 }
 
 int64_t Consumer::position(const std::string& topic, int partition) {

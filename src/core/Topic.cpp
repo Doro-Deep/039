@@ -162,6 +162,30 @@ size_t Topic::getPartitionMessageCount(int partition) const {
     return part->messages.size();
 }
 
+int64_t Topic::getPartitionStartOffset(int partition) const {
+    return 0;
+}
+
+int64_t Topic::getPartitionEndOffset(int partition) const {
+    if (partition < 0 || partition >= static_cast<int>(m_partitions.size())) {
+        return 0;
+    }
+    
+    const auto& part = m_partitions[partition];
+    std::lock_guard<std::mutex> lock(part->mutex);
+    return static_cast<int64_t>(part->messages.size());
+}
+
+int64_t Topic::getPartitionReadOffset(int partition) const {
+    if (partition < 0 || partition >= static_cast<int>(m_partitions.size())) {
+        return 0;
+    }
+    
+    const auto& part = m_partitions[partition];
+    std::lock_guard<std::mutex> lock(part->mutex);
+    return static_cast<int64_t>(part->readOffset);
+}
+
 bool Topic::isEmpty() const {
     return m_messageCount.load() == m_consumedCount.load();
 }
